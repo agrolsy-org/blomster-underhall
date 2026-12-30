@@ -9,9 +9,13 @@ Kör `blomster_maintenance.configure_item` och ange ett stabilt `item_id`. Objek
 Serviceintervall stöds för:
 
 - `days`
-- `liters`
-- `hours`
-- `starts`
+- `weeks`
+- `months`
+- `years`
+- `meter`
+- `liters` (bakåtkompatibilitet)
+- `hours` (bakåtkompatibilitet)
+- `starts` (bakåtkompatibilitet)
 
 För mätarbaserade intervall anges även `meter_entity`.
 

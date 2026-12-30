@@ -159,7 +159,7 @@ Tjänsten för registrering returnerar `item_id` och `event_id` när den anropas
 4. Lägg till:
 
    ```text
-   https://github.com/agrolsy/blomster-underhall
+   https://github.com/agrolsy-org/blomster-underhall
    ```
 
 5. Välj kategorin Integration.
