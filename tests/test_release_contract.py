@@ -24,3 +24,21 @@ def test_documentation_claims_match_manifest():
     assert f"Version {version} hanterar" in readme
     architecture = (ROOT / "docs/architecture.md").read_text(encoding="utf-8")
     assert f"Avstämd mot integration {version}." in architecture
+
+
+CANONICAL_REPO = "agrolsy-org/blomster-underhall"
+
+
+def test_repository_urls_use_canonical_repo():
+    manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["documentation"] == f"https://github.com/{CANONICAL_REPO}"
+    assert manifest["issue_tracker"] == f"https://github.com/{CANONICAL_REPO}/issues"
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"https://github.com/{CANONICAL_REPO}\n" in readme
+    assert "github.com/agrolsy/" not in readme
+
+
+def test_servicebook_lists_all_interval_types():
+    text = (ROOT / "SERVICEBOOK.md").read_text(encoding="utf-8")
+    for kind in ("days", "weeks", "months", "years", "meter", "liters", "hours", "starts"):
+        assert f"- `{kind}`" in text
