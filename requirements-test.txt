@@ -1,2 +1,8 @@
 homeassistant==2026.10.4
 pytest-homeassistant-custom-component==0.13.375
+# Bluetooth-paketen följer Home Assistants egna låsning för 2026.10.4. Utan dem hämtar pip nyaste
+# habluetooth, som saknar habluetooth.util.recover_adapter som testpluginet patchar.
+habluetooth==7.1.2
+bleak==3.0.2
+bluetooth-auto-recovery==1.6.4
+dbus-fast==5.0.22
