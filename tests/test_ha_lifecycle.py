@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 pytest.importorskip("homeassistant")
@@ -9,6 +10,7 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
 from homeassistant.core import Context
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.blomster_maintenance import async_setup_entry, async_unload_entry
@@ -26,7 +28,8 @@ from custom_components.blomster_maintenance.const import (
     SERVICE_RECORD_MAINTENANCE,
     SERVICE_SET_WATER_BASELINE,
 )
-from custom_components.blomster_maintenance.storage import MaintenanceItem
+from custom_components.blomster_maintenance.sensor import ServiceBookSensor, _item_status
+from custom_components.blomster_maintenance.storage import MaintenanceEvent, MaintenanceItem
 
 
 ENTRY_DATA = {
@@ -52,6 +55,37 @@ SERVICES = {
     SERVICE_IMPORT_WATER_HISTORY,
     SERVICE_ACKNOWLEDGE_MAINTENANCE,
 }
+
+
+async def test_service_book_sorts_by_instant_and_counts_cost_in_ha_year(hass):
+    stockholm = ZoneInfo("Europe/Stockholm")
+    earlier = MaintenanceItem("earlier", "Earlier", events=[
+        MaintenanceEvent("before", "2026-01-01T00:15:00+02:00", cost=125),
+    ])
+    later = MaintenanceItem("later", "Later", events=[
+        MaintenanceEvent("after", "2025-12-31T23:30:00+00:00", cost=240),
+    ])
+    store = SimpleNamespace(items={"earlier": earlier, "later": later})
+
+    with (
+        patch.object(dt_util, "DEFAULT_TIME_ZONE", stockholm),
+        patch.object(dt_util, "now", return_value=datetime(2026, 1, 1, 1, tzinfo=stockholm)),
+    ):
+        attributes = ServiceBookSensor(hass, store).extra_state_attributes
+
+    assert [row["item_id"] for row in attributes["latest"]] == ["later", "earlier"]
+    assert attributes["total_cost_year"] == 240
+    assert attributes["year"] == 2026
+
+
+@pytest.mark.parametrize("recorded", ["2025-03-01T00:30:00+01:00", "2025-02-28T23:30:00+00:00"])
+async def test_monthly_service_due_uses_ha_calendar(hass, recorded):
+    item = MaintenanceItem("filter", "Filter", interval_type="months", interval_value=1, events=[
+        MaintenanceEvent("recorded", recorded),
+    ])
+
+    with patch.object(dt_util, "DEFAULT_TIME_ZONE", ZoneInfo("Europe/Stockholm")):
+        assert _item_status(hass, item)["next_due"] == "2025-04-01T00:30:00+02:00"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -89,7 +123,7 @@ async def test_setup_preserves_metadata_registers_services_and_unloads(hass):
 
         # Home Assistant gör det första kontot till ägare oavsett grupp. Skapa
         # därför ägaren först och testa därefter ett verkligt read-only-konto.
-        await hass.auth.async_create_user("owner")
+        owner = await hass.auth.async_create_user("owner")
         non_admin = await hass.auth.async_create_user("non-admin", group_ids=[GROUP_ID_READ_ONLY])
         assert not non_admin.is_admin
         for service, payload in SERVICE_PAYLOADS.items():
@@ -101,6 +135,30 @@ async def test_setup_preserves_metadata_registers_services_and_unloads(hass):
                     blocking=True,
                     context=Context(user_id=non_admin.id),
                 )
+
+        payload = {"item_id": "water_filter", "name": "Filter"}
+        hass.states.async_set("sensor.ackumulerad_vattenforbrukning", "26", {"unit_of_measurement": "L"})
+        history_payload = {**payload, "performed_at": "2025-03-30T03:10:00+02:00"}
+        with pytest.raises((Unauthorized, ServiceValidationError)):
+            await hass.services.async_call(DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload, blocking=True)
+        with pytest.raises((Unauthorized, ServiceValidationError)):
+            await hass.services.async_call(
+                DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload,
+                blocking=True, context=Context(user_id=non_admin.id),
+            )
+        await hass.services.async_call(DOMAIN, SERVICE_RECORD_MAINTENANCE, payload, blocking=True)
+        with patch("custom_components.blomster_maintenance.async_meter_at", new=AsyncMock(return_value=(18.0, "L"))) as meter_at:
+            await hass.services.async_call(
+                DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload,
+                blocking=True, context=Context(user_id=owner.id),
+            )
+        meter_at.assert_awaited_once_with(
+            hass, "sensor.ackumulerad_vattenforbrukning",
+            datetime.fromisoformat(history_payload["performed_at"]),
+        )
+        historical, latest = store.items["water_filter"].events
+        assert historical.meter_value == 18.0 and historical.performed_at == history_payload["performed_at"]
+        assert latest.meter_value == 26.0
 
         assert await async_unload_entry(hass, entry)
         assert DOMAIN not in hass.data or entry.entry_id not in hass.data[DOMAIN]

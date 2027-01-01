@@ -170,19 +170,27 @@ class MaintenanceStore:
         meter_unit: str | None,
         note: str | None,
         cost: float | None = None,
+        *,
+        performed_at: datetime | None = None,
     ) -> MaintenanceEvent:
         item = self.items.get(item_id) or MaintenanceItem(item_id=item_id, name=name)
-        item.name = name
         event = MaintenanceEvent(
             event_id=uuid4().hex,
-            performed_at=datetime.now().astimezone().isoformat(),
+            performed_at=(performed_at if performed_at is not None else datetime.now().astimezone()).isoformat(),
             meter_value=meter_value,
             meter_entity=meter_entity,
             meter_unit=meter_unit,
             note=note,
             cost=cost,
         )
-        item.events.append(event)
+        if performed_at is None:
+            item.events.append(event)
+        else:
+            item.events = sorted(
+                [*item.events, event],
+                key=lambda saved: datetime.fromisoformat(saved.performed_at).timestamp(),
+            )
+        item.name = name
         self.items[item_id] = item
         await self.async_save()
         return event

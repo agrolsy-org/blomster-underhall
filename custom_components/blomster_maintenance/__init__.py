@@ -28,6 +28,7 @@ from .const import (
     ATTR_MODEL,
     ATTR_NAME,
     ATTR_NOTE,
+    ATTR_PERFORMED_AT,
     ATTR_RECEIPT_URL,
     ATTR_SERIAL_NUMBER,
     ATTR_WARNING_ENTITIES,
@@ -47,6 +48,7 @@ from .const import (
     SERVICE_SET_WATER_BASELINE,
 )
 from .frontend import async_setup_frontend
+from .history import async_meter_at, parse_performed_at
 from .permissions import async_require_admin
 from .sensor import _state_hours
 from .storage import MaintenanceStore
@@ -82,6 +84,7 @@ RECORD_SCHEMA = vol.Schema({
     vol.Required(ATTR_NAME): cv.string,
     vol.Optional(ATTR_METER_ENTITY): cv.entity_id,
     vol.Optional(ATTR_NOTE): cv.string,
+    vol.Optional(ATTR_PERFORMED_AT): cv.string,
     vol.Optional(ATTR_COST): vol.All(vol.Coerce(float), vol.Range(min=0)),
 })
 DELETE_SCHEMA = vol.Schema({vol.Required(ATTR_ITEM_ID): cv.string, vol.Required(ATTR_EVENT_ID): cv.string})
@@ -164,14 +167,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.bus.async_fire(EVENT_MAINTENANCE_UPDATED, {"item_id": item_id, "action": "configured"})
 
     async def record_maintenance(call: ServiceCall) -> dict[str, str]:
-        await async_require_admin(hass, call)
+        when = call.data.get(ATTR_PERFORMED_AT)
+        await async_require_admin(hass, call, require_user=when is not None)
+        performed_at = parse_performed_at(when) if when is not None else None
         meter_entity = call.data.get(ATTR_METER_ENTITY)
         if not meter_entity:
             configured = store.items.get(call.data[ATTR_ITEM_ID])
             meter_entity = configured.meter_entity if configured else None
         meter_value = None
         meter_unit = None
-        if meter_entity:
+        if meter_entity and performed_at is not None:
+            meter_value, meter_unit = await async_meter_at(hass, meter_entity, performed_at)
+        elif meter_entity:
             state = hass.states.get(meter_entity)
             if state is None or state.state in {"unknown", "unavailable"}:
                 raise HomeAssistantError("Den valda mätarentiteten saknar ett tillgängligt värde")
@@ -189,6 +196,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             meter_unit=meter_unit,
             note=call.data.get(ATTR_NOTE),
             cost=call.data.get(ATTR_COST),
+            performed_at=performed_at,
         )
         hass.bus.async_fire(EVENT_MAINTENANCE_UPDATED, {"item_id": item_id, "event_id": event.event_id, "action": "created"})
         return {"item_id": item_id, "event_id": event.event_id}

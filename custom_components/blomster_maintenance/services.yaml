@@ -100,6 +100,10 @@ record_maintenance:
       description: Om fältet lämnas tomt används objektets konfigurerade mätarentitet.
       selector:
         entity: {domain: sensor}
+    performed_at:
+      name: Utfört vid
+      description: Valfri historisk ISO 8601-tid med tidszon. Kräver administratör; mätarställningen hämtas ur Recorder för tiden.
+      selector: {text: {}}
     cost:
       name: Kostnad
       selector:

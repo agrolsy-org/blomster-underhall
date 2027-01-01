@@ -68,6 +68,14 @@ def test_intern_automation_utan_anvandare_tillats(monkeypatch):
     asyncio.run(permissions.async_require_admin(hass, call(None)))
 
 
+def test_krav_pa_anvandare_nekar_intern_automation(monkeypatch):
+    permissions = load_permissions(monkeypatch)
+    hass = types.SimpleNamespace(auth=Auth(None))
+
+    with pytest.raises(permissions.Unauthorized):
+        asyncio.run(permissions.async_require_admin(hass, call(None), require_user=True))
+
+
 def test_okand_anvandare_nekas(monkeypatch):
     permissions = load_permissions(monkeypatch)
     hass = types.SimpleNamespace(auth=Auth(None))
