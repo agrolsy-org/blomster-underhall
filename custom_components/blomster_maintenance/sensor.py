@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime, UnitOfVolume
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     BLADE_REMAINING_SENSOR_UNIQUE_ID,
@@ -96,7 +97,10 @@ def _item_status(hass: HomeAssistant, item: MaintenanceItem) -> dict:
     remaining: float | None = None
     next_due: str | None = None
     if item.interval_type in _TIME_INTERVAL_TYPES:
-        due = _add_calendar_interval(datetime.fromisoformat(last.performed_at), item.interval_type, item.interval_value)
+        performed_at = datetime.fromisoformat(last.performed_at)
+        if item.interval_type in {"months", "years"}:
+            performed_at = dt_util.as_local(performed_at)
+        due = _add_calendar_interval(performed_at, item.interval_type, item.interval_value)
         remaining = (due - datetime.now().astimezone()).total_seconds() / 86400
         next_due = due.isoformat()
     else:
@@ -264,19 +268,24 @@ class ServiceBookSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        year = datetime.now().year
+        year = dt_util.now().year
         rows = []
         total_cost = 0.0
         for item in self._store.items.values():
             status = _item_status(self.hass, item)
             rows.append({"item_id": item.item_id, "name": item.name, **status})
-            total_cost += sum(event.cost or 0 for event in item.events if datetime.fromisoformat(event.performed_at).year == year)
+            total_cost += sum(
+                event.cost or 0
+                for event in item.events
+                if dt_util.as_local(datetime.fromisoformat(event.performed_at)).year == year
+            )
         return {
             "overdue": [row for row in rows if row["status"] == "overdue"],
             "upcoming": [row for row in rows if row["status"] == "due_soon"],
             "latest": sorted(
                 [{"item_id": item.item_id, "name": item.name, "performed_at": item.events[-1].performed_at} for item in self._store.items.values() if item.events],
-                key=lambda row: row["performed_at"], reverse=True,
+                key=lambda row: dt_util.as_local(datetime.fromisoformat(row["performed_at"])).timestamp(),
+                reverse=True,
             )[:10],
             "total_cost_year": round(total_cost, 2),
             "year": year,

@@ -32,16 +32,15 @@ def parse_performed_at(value: str) -> datetime:
 
 async def async_meter_at(hass: HomeAssistant, entity_id: str, performed_at: datetime) -> tuple[float, str | None]:
     """Läs senaste Recorder-tillstånd vid eller före den angivna tiden."""
-    # Recorder hämtar mellan öppna gränser. En liten marginal inkluderar
-    # även tillstånd exakt vid utförandet, utan att välja senare mätningar.
-    padding = timedelta(microseconds=1)
+    # En tom period ger bara Recorders starttillstånd: den senaste posten
+    # strikt före gränsen. Nästa mikrosekund inkluderar själva utförandet.
     try:
-        instant = performed_at.astimezone(UTC)
+        cutoff = performed_at.astimezone(UTC) + timedelta(microseconds=1)
         history = await get_instance(hass).async_add_executor_job(
             get_significant_states,
             hass,
-            instant - padding,
-            instant + padding,
+            cutoff,
+            cutoff,
             [entity_id],
             None,
             True,
@@ -51,12 +50,10 @@ async def async_meter_at(hass: HomeAssistant, entity_id: str, performed_at: date
         )
     except Exception as err:
         raise HomeAssistantError("Mätarställningen kunde inte hämtas från Recorder") from err
-    state: State | None = next(
-        (sample for sample in reversed(history.get(entity_id, [])) if sample.last_updated <= instant),
-        None,
-    )
-    if state is None:
+    states: list[State] = history.get(entity_id, [])
+    if not states or states[0].last_updated > cutoff:
         raise HomeAssistantError("Recorder saknar mätarställning vid den angivna tiden")
+    state = states[0]
     try:
         value = float(state.state)
     except (TypeError, ValueError) as err:

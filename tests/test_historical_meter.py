@@ -43,14 +43,31 @@ def sample(value, timestamp):
     return types.SimpleNamespace(state=value, last_updated=timestamp, attributes={"unit_of_measurement": "L"})
 
 
-def test_meter_at_includes_exact_time_and_ignores_later_samples(history):
+def recorder_window(*samples):
+    def read(_job, _hass, start, end, _entity_ids, _filters, include_start, *_options):
+        earlier = [row for row in samples if row.last_updated < start]
+        rows = [row for row in samples if start < row.last_updated < end]
+        if include_start and earlier:
+            baseline = types.SimpleNamespace(**vars(earlier[-1]))
+            baseline.last_updated = start
+            rows.insert(0, baseline)
+        return {ENTITY: rows}
+
+    return read
+
+
+@pytest.mark.parametrize("difference_us", [0, 1, 2000000])
+def test_meter_at_includes_exact_time_and_ignores_later_samples(history, difference_us):
     module, hass, read = history
-    before = AT - timedelta(microseconds=1)
     after = AT + timedelta(microseconds=1)
-    read.return_value = {ENTITY: [sample("12", before), sample("19", AT), sample("31", after)]}
+    read.side_effect = recorder_window(
+        sample("12", AT - timedelta(seconds=3)),
+        sample("19", AT - timedelta(microseconds=difference_us)),
+        sample("31", after),
+    )
     assert asyncio.run(module.async_meter_at(hass, ENTITY, AT)) == (19.0, "L")
     read.assert_awaited_once_with(
-        module.get_significant_states, hass, before, after, [ENTITY],
+        module.get_significant_states, hass, after, after, [ENTITY],
         None, True, False, False, False,
     )
 
@@ -58,14 +75,14 @@ def test_meter_at_includes_exact_time_and_ignores_later_samples(history):
 @pytest.mark.parametrize("value", ["unknown", "unavailable", "nan", "inf"])
 def test_latest_invalid_meter_is_not_replaced_by_earlier_value(history, value):
     module, hass, read = history
-    read.return_value = {ENTITY: [sample("12", AT - timedelta(seconds=1)), sample(value, AT)]}
+    read.side_effect = recorder_window(sample("12", AT - timedelta(seconds=1)), sample(value, AT))
     with pytest.raises(RuntimeError, match="inte numerisk"):
         asyncio.run(module.async_meter_at(hass, ENTITY, AT))
 
 
 def test_absent_recorder_sample_is_rejected(history):
     module, hass, read = history
-    read.return_value = {}
+    read.side_effect = recorder_window(sample("31", AT + timedelta(microseconds=1)))
     with pytest.raises(RuntimeError, match="Recorder saknar"):
         asyncio.run(module.async_meter_at(hass, ENTITY, AT))
 
