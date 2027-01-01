@@ -25,6 +25,9 @@ python -m pytest -q
 Hassfest och HACS kör containerbaserade actions i CI. Om dessa inte har körts ska
 den manuella leveransavstämningen säga det uttryckligen.
 
+Version 0.7.3 hanterar underhåll som registreras i efterhand med utförandetid och
+historisk mätarställning från Recorder.
+
 Version 0.7.2 hanterar administratörsbehörighet för användarinitierade anrop till
 integrationens skrivande tjänster. Interna Home Assistant-automationer utan
 användarkontext fortsätter fungera.
