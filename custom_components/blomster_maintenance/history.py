@@ -2,34 +2,41 @@
 
 from datetime import UTC, datetime, timedelta
 from math import isfinite
+import re
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.util.dt import parse_datetime
+
+
+_TIMESTAMP_WITH_OFFSET = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?"
+    r"(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)"
+)
 
 
 def parse_performed_at(value: str) -> datetime:
     """Acceptera en tidigare, entydig ISO 8601-tid med tidszon."""
-    try:
-        performed_at = parse_datetime(value)
-    except ValueError:
-        performed_at = None
-    if performed_at is None or performed_at.utcoffset() is None:
+    if not _TIMESTAMP_WITH_OFFSET.fullmatch(value):
         raise ServiceValidationError("Utförandetid ska anges i ISO 8601 med tidszon")
-    if performed_at > datetime.now(UTC):
+    try:
+        performed_at = datetime.fromisoformat(value)
+        instant = performed_at.astimezone(UTC)
+    except (ValueError, OverflowError) as err:
+        raise ServiceValidationError("Utförandetid ska anges i ISO 8601 med tidszon") from err
+    if instant > datetime.now(UTC):
         raise ServiceValidationError("Utförandetid får inte ligga i framtiden")
     return performed_at
 
 
 async def async_meter_at(hass: HomeAssistant, entity_id: str, performed_at: datetime) -> tuple[float, str | None]:
     """Läs senaste Recorder-tillstånd vid eller före den angivna tiden."""
-    instant = performed_at.astimezone(UTC)
     # Recorder hämtar mellan öppna gränser. En liten marginal inkluderar
     # även tillstånd exakt vid utförandet, utan att välja senare mätningar.
     padding = timedelta(microseconds=1)
     try:
+        instant = performed_at.astimezone(UTC)
         history = await get_instance(hass).async_add_executor_job(
             get_significant_states,
             hass,

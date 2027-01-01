@@ -27,8 +27,6 @@ def history(monkeypatch):
         "homeassistant.components.recorder.history": {"get_significant_states": object()},
         "homeassistant.core": {"HomeAssistant": object, "State": object},
         "homeassistant.exceptions": {"HomeAssistantError": RuntimeError, "ServiceValidationError": ValueError},
-        "homeassistant.util": {},
-        "homeassistant.util.dt": {"parse_datetime": datetime.fromisoformat},
     }
     for name, exports in modules.items():
         module = types.ModuleType(name)
@@ -82,6 +80,13 @@ def test_recorder_failure_is_rejected(history):
 def test_performed_at_requires_an_unambiguous_past_timestamp(history):
     module, _, _ = history
     assert module.parse_performed_at("2025-06-15T14:00:00+02:00") == AT
-    for text in ("2025-06-15T14:00:00", "15 juni 14:00", "2075-06-15T14:00:00Z"):
+    assert module.parse_performed_at("2025-06-15T12:00Z") == AT
+    for text in (
+        "2025-06-15T14:00:00",
+        "15 juni 14:00",
+        "2025-06-15T14:00:00+01:99",
+        "0001-01-01T00:00:00+23:00",
+        "2075-06-15T14:00:00Z",
+    ):
         with pytest.raises(ValueError):
             module.parse_performed_at(text)
