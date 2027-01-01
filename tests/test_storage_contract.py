@@ -2,6 +2,7 @@
 import asyncio
 import ast
 import copy
+from datetime import datetime
 import importlib.util
 from pathlib import Path
 import sys
@@ -64,6 +65,23 @@ def test_store_round_trip_preserves_all_data_and_version(monkeypatch):
     assert store._store.raw == saved
     assert store.items["filter"].events[0].event_id == event.event_id
     assert set(saved) == {"water", "items"}
+
+
+def test_backdated_record_preserves_chronology_across_offsets(monkeypatch):
+    store = load_storage(monkeypatch, None)
+    item = asyncio.run(store.async_configure_item("filter", "Filter"))
+    later = asyncio.run(store.async_record(
+        "filter", "Filter", 24.0, "sensor.water", "L", None,
+        performed_at=datetime.fromisoformat("2025-03-30T03:20:00+02:00"),
+    ))
+    earlier = asyncio.run(store.async_record(
+        "filter", "Filter", 14.0, "sensor.water", "L", None,
+        performed_at=datetime.fromisoformat("2025-03-30T01:40:00+01:00"),
+    ))
+    assert item.events == [earlier, later]
+    assert earlier.performed_at == "2025-03-30T01:40:00+01:00"
+    asyncio.run(store.async_load())
+    assert store.items["filter"].events == [earlier, later]
 
 
 def test_storage_docs_cover_every_dataclass_field():

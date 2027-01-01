@@ -136,6 +136,8 @@ data:
 
 Det anpassade Lovelace-kortet visar datum, mätarvärde och diff mot föregående registrering för samma objekt. Första registreringen visar `–` som diff eftersom tidigare mätarvärde saknas.
 
+Administratörer kan skicka en valfri `performed_at` med en tidigare ISO 8601-tid med tidszon, till exempel `"2025-06-15T12:15:00+02:00"`. Om en mätare används sparas dess senaste Recorder-tillstånd vid eller före tiden. Om det saknas eller inte är ett giltigt mätvärde avvisas registreringen.
+
 Kortet visar också en **Ta bort**-knapp på varje rad. Borttagningen kräver bekräftelse, sker i integrationens backend och uppdaterar historik samt berörda sensorer direkt.
 
 Samma funktion kan användas manuellt:

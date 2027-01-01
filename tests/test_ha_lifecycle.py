@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -89,7 +89,7 @@ async def test_setup_preserves_metadata_registers_services_and_unloads(hass):
 
         # Home Assistant gör det första kontot till ägare oavsett grupp. Skapa
         # därför ägaren först och testa därefter ett verkligt read-only-konto.
-        await hass.auth.async_create_user("owner")
+        owner = await hass.auth.async_create_user("owner")
         non_admin = await hass.auth.async_create_user("non-admin", group_ids=[GROUP_ID_READ_ONLY])
         assert not non_admin.is_admin
         for service, payload in SERVICE_PAYLOADS.items():
@@ -101,6 +101,30 @@ async def test_setup_preserves_metadata_registers_services_and_unloads(hass):
                     blocking=True,
                     context=Context(user_id=non_admin.id),
                 )
+
+        payload = {"item_id": "water_filter", "name": "Filter"}
+        hass.states.async_set("sensor.ackumulerad_vattenforbrukning", "26", {"unit_of_measurement": "L"})
+        history_payload = {**payload, "performed_at": "2025-03-30T03:10:00+02:00"}
+        with pytest.raises((Unauthorized, ServiceValidationError)):
+            await hass.services.async_call(DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload, blocking=True)
+        with pytest.raises((Unauthorized, ServiceValidationError)):
+            await hass.services.async_call(
+                DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload,
+                blocking=True, context=Context(user_id=non_admin.id),
+            )
+        await hass.services.async_call(DOMAIN, SERVICE_RECORD_MAINTENANCE, payload, blocking=True)
+        with patch("custom_components.blomster_maintenance.async_meter_at", new=AsyncMock(return_value=(18.0, "L"))) as meter_at:
+            await hass.services.async_call(
+                DOMAIN, SERVICE_RECORD_MAINTENANCE, history_payload,
+                blocking=True, context=Context(user_id=owner.id),
+            )
+        meter_at.assert_awaited_once_with(
+            hass, "sensor.ackumulerad_vattenforbrukning",
+            datetime.fromisoformat(history_payload["performed_at"]),
+        )
+        historical, latest = store.items["water_filter"].events
+        assert historical.meter_value == 18.0 and historical.performed_at == history_payload["performed_at"]
+        assert latest.meter_value == 26.0
 
         assert await async_unload_entry(hass, entry)
         assert DOMAIN not in hass.data or entry.entry_id not in hass.data[DOMAIN]

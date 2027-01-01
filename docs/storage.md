@@ -9,7 +9,9 @@ ingen SQL-tabell eller egen databas i integrationen. Recorder är en separat lä
 för import av vattenhistorik, inte ägare av underhållsposterna.
 
 Fältlistan nedan härleds från dataklasserna. ISO-datum/tider sparas som strängar;
-performed_at och last_updated skapas med lokal tidszon i ISO-format. Konfigurationspostens
+performed_at och last_updated skapas som standard med lokal tidszon i ISO-format.
+En historisk performed_at sparas med den angivna tidszonen och infogas i kronologisk
+ordning utan att rubba en senare händelses plats som senaste underhåll. Konfigurationspostens
 installationsdatum lagras separat även i Store. item_id identifierar ett objekt,
 event_id är ett UUID i hexformat och identifierar historikposten inom objektet.
 

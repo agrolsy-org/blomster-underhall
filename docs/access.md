@@ -20,7 +20,7 @@ måste kontrollera rollen uttryckligen.
 | --- | --- |
 | set_water_baseline | Icke-negativa liter; sparar aktuell mätare, etablerar baslinje och rensar importflaggan. |
 | configure_item | item_id/name krävs; tillåtna intervall och icke-negativt värde valideras; skapar eller uppdaterar objekt. |
-| record_maintenance | item_id/name krävs; valfri kostnad är icke-negativ. Konfigurerad/angiven mätare måste vara tillgänglig och numerisk. Sparar UUID-post; valfritt tjänstesvar item_id/event_id. |
+| record_maintenance | item_id/name krävs; valfri kostnad är icke-negativ. En identifierad administratör kan ange `performed_at` som en historisk ISO 8601-tid med tidszon. I så fall måste angiven/konfigurerad mätare ha ett numeriskt Recorder-tillstånd vid eller före tiden. Utan tiden används aktuellt mätarvärde som tidigare. Sparar UUID-post; valfritt tjänstesvar item_id/event_id. |
 | delete_maintenance | item_id/event_id krävs; saknad post ger HomeAssistantError, annars sparas borttagningen. |
 | import_water_history | Inga argument; ofullständig Recorder-historik ger HomeAssistantError, ingen partiell total sparas. |
 | acknowledge_maintenance | item_id krävs och aktuellt problem måste finnas; sparar problemsignatur. |
